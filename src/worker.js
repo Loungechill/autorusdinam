@@ -2,7 +2,7 @@ const FEED_URL = 'https://raw.githubusercontent.com/Loungechill/autorusdinam/fee
 const MAX_BYTES = 90_000_000;
 
 function unavailable() {
-  return new Response('Verified feed unavailable', {
+  return new Response('Autorus feed unavailable', {
     status: 503,
     headers: { 'Cache-Control': 'no-store', 'Retry-After': '3600' },
   });
@@ -43,7 +43,7 @@ export default {
         bytes += value.byteLength;
         prefix += decoder.decode(value.subarray(0, 1024 - prefix.length), { stream: true });
       }
-      const expiresAt = prefix.match(/^<\?xml[^\n]+\?>\r?\n<!-- verified-feed expires=([^ ]+) -->\r?\n<yml_catalog\b/)?.[1];
+      const expiresAt = prefix.match(/^<\?xml[^\n]+\?>\r?\n<!-- autorus-feed expires=([^ ]+) -->\r?\n<yml_catalog\b/)?.[1];
       if (!expiresAt || !(Date.parse(expiresAt) > Date.now())) {
         await reader.cancel();
         return unavailable();
@@ -83,7 +83,7 @@ export default {
       }), { headers });
     } catch (error) {
       await reader?.cancel().catch(() => {});
-      console.error('Cannot load verified GitHub feed', error);
+      console.error('Cannot load Autorus feed', error);
       return unavailable();
     }
   },

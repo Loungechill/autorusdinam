@@ -1,26 +1,26 @@
-"""Audit the Mindbox catalog and build a YML feed from verified site data."""
+"""Audit the Mindbox catalog and build a YML feed for three advertising categories."""
 
 import argparse
+import asyncio
 from collections import Counter
-from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
-from hashlib import sha256
-from io import BytesIO
 import json
 from pathlib import Path
 import re
 from urllib.parse import urlsplit
-from urllib.request import build_opener, HTTPRedirectHandler, Request
 
+import aiohttp
 from lxml import etree
-from PIL import Image
+from PIL import Image, ImageFile
 
 
 CATEGORIES = {"105", "389", "117"}
 ANOMALY = "00-04298797"
 MAX_XML_BYTES = 90_000_000  # GitHub's per-file limit is stricter than Direct's 512 MB.
 MAX_IMAGE_BYTES = 10_000_000
+IMAGE_PREFIX_BYTES = 65_536
+IMAGE_CONNECTIONS = 20
 IMAGE_FORMATS = {"JPEG", "PNG", "WEBP", "GIF"}
 MASKED_SUFFIX = re.compile(r"(?:^|\s)[\w./-]*\*+[\w*./-]*\s*$")
 BATTERY_OTHER = re.compile(
@@ -55,36 +55,42 @@ def site_url(value, *, picture=False):
     return host in {"www.autorus.ru", "autorus.ru"}
 
 
-class ImageRedirect(HTTPRedirectHandler):
-    def redirect_request(self, req, fp, code, msg, headers, newurl):
-        if not site_url(newurl, picture=True):
-            raise ValueError("unexpected image host")
-        return super().redirect_request(req, fp, code, msg, headers, newurl)
-
-
-def check_image(url):
+async def check_image(session, url):
     if not site_url(url, picture=True):
-        return None, "image_host"
-    try:
-        request = Request(url, headers={"Accept": "image/*"})
-        with build_opener(ImageRedirect()).open(request, timeout=15) as response:
-            if response.status != 200 or not response.headers.get_content_type().startswith("image/"):
-                return None, "image_http"
-            data = response.read(MAX_IMAGE_BYTES + 1)
-        if len(data) > MAX_IMAGE_BYTES:
-            return None, "image_size"
-        with Image.open(BytesIO(data)) as picture:
-            size = picture.size
-            if picture.format not in IMAGE_FORMATS:
-                return None, "image_format"
-            if min(size) < 450:
-                return None, f"image_dimensions_{size[0]}x{size[1]}"
-            picture.verify()
-        with Image.open(BytesIO(data)) as picture:
-            picture.load()
-        return sha256(data).hexdigest(), None
-    except (OSError, ValueError, Image.DecompressionBombError):
-        return None, "image_unavailable"
+        return "image_host"
+    headers = {"Accept": "image/*", "Range": f"bytes=0-{IMAGE_PREFIX_BYTES - 1}"}
+    for attempt in range(2):
+        try:
+            async with session.get(url, headers=headers, allow_redirects=False) as response:
+                if response.status >= 500 or response.status in {403, 429}:
+                    raise OSError(f"Image host returned HTTP {response.status}")
+                if response.status not in {200, 206}:
+                    return "image_http"
+                if not response.content_type.startswith("image/"):
+                    return "image_format"
+                if response.status == 206:
+                    content_range = re.fullmatch(r"bytes 0-\d+/(\d+)", response.headers.get("Content-Range", ""))
+                    length = int(content_range[1]) if content_range else None
+                else:
+                    length = response.content_length
+                if length is None or length > MAX_IMAGE_BYTES:
+                    return "image_size"
+                prefix = await response.content.readexactly(min(length, IMAGE_PREFIX_BYTES))
+            parser = ImageFile.Parser()
+            parser.feed(prefix)
+            if parser.image is None or parser.image.format not in IMAGE_FORMATS:
+                return "image_format"
+            width, height = parser.image.size
+            if min(width, height) < 450:
+                return f"image_dimensions_{width}x{height}"
+            return None
+        except (aiohttp.ClientError, asyncio.IncompleteReadError, TimeoutError, OSError):
+            if attempt == 0:
+                await asyncio.sleep(0.5)
+            else:
+                return "image_service_error"
+        except (ValueError, Image.DecompressionBombError):
+            return "image_format"
 
 
 def original_picture(url):
@@ -99,16 +105,21 @@ def original_picture(url):
     return url
 
 
-def verified_picture(url):
+async def usable_picture(session, url, placeholders):
+    if url in placeholders:
+        return url, "placeholder_picture"
     if not site_url(url, picture=True):
-        return url, None, "image_host"
+        return url, "image_host"
     original = original_picture(url)
-    if original != url:
-        digest, reason = check_image(original)
-        if not reason:
-            return original, digest, None
-    digest, reason = check_image(url)
-    return url, digest, reason
+    original_error = None
+    if original != url and original not in placeholders:
+        original_error = await check_image(session, original)
+        if not original_error:
+            return original, None
+    reason = await check_image(session, url)
+    if reason and original_error == "image_service_error":
+        reason = original_error
+    return url, reason
 
 
 def parse_source(path, selected):
@@ -166,12 +177,17 @@ def parse_source(path, selected):
             if no_image:
                 placeholders.update(pictures)
             other_battery = category == "117" and BATTERY_OTHER.search(" ".join([name, *params.values()]))
+            unknown_battery = category == "117" and not other_battery and not BATTERY_PASSENGER.search(
+                params.get("akbNaznacheniye", "") or name
+            )
             if available and other_battery:
                 stat["available_battery_other"] += 1
+            if available and unknown_battery:
+                stat["available_battery_unconfirmed"] += 1
             if offer_id == ANOMALY:
                 anomaly = {"name": name, "price": str(price), "available": available,
                            "url": elem.findtext("url"), "params": params}
-            if available and price is not None and price > 0 and not other_battery and offer_id:
+            if available and price is not None and price > 0 and not other_battery and not unknown_battery and offer_id:
                 candidates[offer_id] = {
                     "category": category, "price": price, "url": elem.findtext("url", "").strip(),
                     "name": name, "vendor": elem.findtext("vendor", "").strip(),
@@ -194,85 +210,47 @@ def parse_source(path, selected):
     }
 
 
-def audit_samples(candidates, preselected, report):
-    samples = {}
-    for category in sorted(CATEGORIES):
-        matches = [(offer_id, item) for offer_id, item in candidates.items()
-                   if offer_id in preselected and item["category"] == category and
-                   item["pictures"] and not item["no_image"]]
-        samples.update(matches[:3])
-    with ThreadPoolExecutor(max_workers=4) as executor:
-        checks = executor.map(check_image, [item["pictures"][0] for item in samples.values()])
-        originals = executor.map(verified_picture, [item["pictures"][0] for item in samples.values()])
-        report["image_samples"] = [
-            {"id": offer_id, "category": item["category"], "url": item["pictures"][0],
-             "result": reason or "dimensions_and_format_pass", "original_url": original,
-             "original_result": original_reason or "dimensions_and_format_pass"}
-            for (offer_id, item), (_, reason), (original, _, original_reason)
-            in zip(samples.items(), checks, originals)
-        ]
+async def check_pictures(urls, placeholders):
+    connector = aiohttp.TCPConnector(limit=IMAGE_CONNECTIONS, limit_per_host=IMAGE_CONNECTIONS)
+    timeout = aiohttp.ClientTimeout(total=None, sock_connect=10, sock_read=15)
+    async with aiohttp.ClientSession(connector=connector, timeout=timeout, trust_env=True,
+                                     auto_decompress=False) as session:
+        results = {}
+        # Bound queued work and report progress for long first builds.
+        for start in range(0, len(urls), 200):
+            batch = urls[start:start + 200]
+            replies = await asyncio.gather(*(usable_picture(session, url, placeholders) for url in batch))
+            results.update(zip(batch, replies))
+            if len(urls) > 200 and (len(results) % 1000 == 0 or len(results) == len(urls)):
+                print(f"Checked {len(results)}/{len(urls)} image URLs", flush=True)
+        return results
 
 
-def verified_fields(item, record, now, placeholders):
-    if not isinstance(record, dict):
-        return None, "no_site_evidence"
-    if record.get("available") is not True:
-        return None, "site_unavailable"
-    if record.get("category") != item["category"]:
-        return None, "category_mismatch"
-    try:
-        checked = datetime.fromisoformat(record.get("checked_at", ""))
-    except (TypeError, ValueError):
-        return None, "invalid_check_date"
-    if checked.tzinfo is None or not now - timedelta(hours=24) <= checked <= now:
-        return None, "site_evidence_expired"
-    if record.get("currency") not in {"RUB", "RUR"} or rubles(record.get("price")) != item["price"]:
-        return None, "price_or_currency_mismatch"
-    url = record.get("url")
-    if not isinstance(url, str) or not site_url(url) or url != item["url"]:
-        return None, "product_url_mismatch"
-    name = record.get("name")
-    code = record.get("vendor_code")
-    photo = record.get("picture")
-    if not photo and not item["no_image"] and item["pictures"]:
-        photo = item["pictures"][0]
-    if not all(isinstance(value, str) and value.strip() for value in (name, code, photo)):
-        return None, "missing_product_fields"
-    name = clean_name(name)
-    if not name or "*" in name or "*" in code:
-        return None, "unresolved_masked_name"
-    if item["vendor"] and item["vendor"].casefold() not in name.casefold():
-        return None, "missing_brand"
-    if item["category"] == "117":
-        use = str(record.get("vehicle_type", ""))
-        if BATTERY_OTHER.search(f"{name} {use}") or not BATTERY_PASSENGER.search(use):
-            return None, "battery_type"
-    if photo in placeholders or (item["no_image"] and photo in item["pictures"]):
-        return None, "placeholder_picture"
-    return (name, code.strip(), photo, checked), None
-
-
-def build_xml(candidates, placeholders, names, report, evidence, output, now):
+def build_xml(candidates, placeholders, names, report, output, now):
     counts = report["categories"]
     accepted = []
     for offer_id, item in candidates.items():
         stat = counts[item["category"]]
+        name = clean_name(item["name"])
         if offer_id == ANOMALY:
             stat["excluded_known_price_volume_anomaly"] += 1
-            continue
-        fields, reason = verified_fields(item, evidence.get(offer_id), now, placeholders)
-        if reason:
-            stat[reason] += 1
+        elif not name or "*" in name:
+            stat["unresolved_masked_name"] += 1
+        elif not site_url(item["url"]):
+            stat["invalid_product_url"] += 1
+        elif item["no_image"] or not item["pictures"]:
+            stat["missing_real_picture"] += 1
         else:
-            accepted.append((offer_id, item, fields))
+            accepted.append((offer_id, item, name))
 
-    photos = list(dict.fromkeys(fields[2] for _, _, fields in accepted))
-    placeholder_hashes = set()
-    with ThreadPoolExecutor(max_workers=4) as executor:
-        pictures = dict(zip(photos, executor.map(verified_picture, photos)))
-        for digest, reason in executor.map(check_image, placeholders):
-            if not reason:
-                placeholder_hashes.add(digest)
+    photos = list(dict.fromkeys(url for _, item, _ in accepted for url in item["pictures"]))
+    pictures = asyncio.run(check_pictures(photos, placeholders))
+    transient = sum(reason == "image_service_error" for _, reason in pictures.values())
+    report["image_urls_checked"] = len(pictures)
+    report["image_service_errors"] = transient
+    if pictures and transient / len(pictures) > 0.05:
+        report["error"] = "Too many temporary image service errors"
+        return False
 
     catalog = etree.Element("yml_catalog", date=report["source_date"])
     shop = etree.SubElement(catalog, "shop")
@@ -283,14 +261,17 @@ def build_xml(candidates, placeholders, names, report, evidence, output, now):
     for category, (name, _) in sorted(names.items()):
         etree.SubElement(categories, "category", id=category).text = name
     offers = etree.SubElement(shop, "offers")
-    verified_until = []
     category_pictures = {}
-    for offer_id, item, (name, code, picture, checked) in sorted(accepted):
+    for offer_id, item, name in sorted(accepted):
         stat = counts[item["category"]]
-        picture, digest, reason = pictures[picture]
-        if reason or picture in placeholders or digest in placeholder_hashes:
-            stat[reason or "placeholder_picture_hash"] += 1
+        results = [pictures[url] for url in item["pictures"]]
+        picture = next((url for url, reason in results if reason is None), None)
+        if not picture:
+            stat[results[0][1]] += 1
             continue
+        code = item["vendor_code"]
+        if "*" in code:
+            code = ""
         category = item["category"]
         if site_url(names[category][1]):
             category_pictures.setdefault(category, picture)
@@ -298,7 +279,7 @@ def build_xml(candidates, placeholders, names, report, evidence, output, now):
         for tag, value in (
             ("name", name), ("url", item["url"]), ("price", format(item["price"], "f")),
             ("currencyId", "RUB"), ("categoryId", item["category"]), ("picture", picture),
-            ("vendor", item["vendor"]), ("vendorCode", code), ("custom_label_0", "checked"),
+            ("vendor", item["vendor"]), ("vendorCode", code),
         ):
             if value:
                 etree.SubElement(offer, tag).text = value
@@ -307,10 +288,9 @@ def build_xml(candidates, placeholders, names, report, evidence, output, now):
                 etree.SubElement(offer, "param", name=key).text = value
         if category in category_pictures:
             etree.SubElement(offer, "collectionId").text = category
-        stat["checked"] += 1
-        verified_until.append(checked + timedelta(hours=24))
+        stat["published"] += 1
 
-    report["checked"] = len(offers)
+    report["published"] = len(offers)
     if not len(offers):
         return False
     if category_pictures:
@@ -325,9 +305,9 @@ def build_xml(candidates, placeholders, names, report, evidence, output, now):
     source_date = datetime.fromisoformat(report["source_date"])
     if source_date.tzinfo is None or not now - timedelta(hours=48) <= source_date <= now:
         raise ValueError("Mindbox snapshot is expired or has an invalid timestamp")
-    expires = min(source_date + timedelta(hours=48), *verified_until).astimezone(timezone.utc)
+    expires = (source_date + timedelta(hours=48)).astimezone(timezone.utc)
     report["expires_at"] = expires.isoformat()
-    catalog.addprevious(etree.Comment(f" verified-feed expires={expires.isoformat()} "))
+    catalog.addprevious(etree.Comment(f" autorus-feed expires={expires.isoformat()} "))
     xml = etree.tostring(etree.ElementTree(catalog), encoding="UTF-8", xml_declaration=True,
                          pretty_print=True)
     if len(xml) > MAX_XML_BYTES:
@@ -343,30 +323,18 @@ def build_xml(candidates, placeholders, names, report, evidence, output, now):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("source", type=Path)
-    parser.add_argument("--evidence", type=Path)
     parser.add_argument("--report", type=Path, default=Path("audit.json"))
     parser.add_argument("--output", type=Path, default=Path("feed.xml"))
-    parser.add_argument("--sample-images", action="store_true")
     args = parser.parse_args()
     selected_path = Path(__file__).resolve().parents[1] / "src/selected-ids.json"
     selected = set(json.loads(selected_path.read_text(encoding="utf-8")))
     candidates, placeholders, categories, report = parse_source(args.source, selected)
-    if args.sample_images:
-        audit_samples(candidates, selected, report)
-    if args.evidence:
-        evidence = json.loads(args.evidence.read_text(encoding="utf-8"))
-        if not isinstance(evidence, dict):
-            raise ValueError("Evidence must be an object keyed by offer ID")
-        built = build_xml(candidates, placeholders, categories, report, evidence,
-                          args.output, datetime.now(timezone.utc))
-    else:
-        built = False
-        report["checked"] = 0
+    built = build_xml(candidates, placeholders, categories, report, args.output, datetime.now(timezone.utc))
     args.report.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    print(json.dumps({"checked": report["checked"], "xml_bytes": report.get("xml_bytes"),
+    print(json.dumps({"published": report.get("published", 0), "xml_bytes": report.get("xml_bytes"),
                       "audit": str(args.report)}, ensure_ascii=False))
-    if args.evidence and not built:
-        raise SystemExit("No offers passed site and image verification. Feed was not published.")
+    if not built:
+        raise SystemExit(report.get("error", "No offers passed the feed and image checks."))
 
 
 if __name__ == "__main__":

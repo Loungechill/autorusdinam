@@ -1,6 +1,11 @@
-name: Build verified YML
+name: Build Autorus YML
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/feed.yml
+      - scripts/build_feed.py
   schedule:
     - cron: '17 */6 * * *'
 
@@ -8,39 +13,27 @@ permissions:
   contents: write
 
 concurrency:
-  group: verified-feed-publication
+  group: autorus-feed-publication
   cancel-in-progress: false
 
 jobs:
   build:
-    if: github.event_name == 'workflow_dispatch' || vars.AUTORUS_SITE_EVIDENCE_URL != ''
     runs-on: ubuntu-latest
-    timeout-minutes: 45
-    env:
-      SITE_EVIDENCE_URL: ${{ vars.AUTORUS_SITE_EVIDENCE_URL }}
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@v4
-      - run: python -m pip install lxml Pillow
+      - run: python -m pip install lxml Pillow aiohttp
       - name: Download Mindbox catalog
         run: curl --fail --silent --show-error --retry 2 --max-time 1200 'https://static.autorus.ru/feeds/mindbox.xml' -o "$RUNNER_TEMP/mindbox.xml"
       - name: Build and verify feed
-        run: |
-          set -eu
-          if [ -z "$SITE_EVIDENCE_URL" ]; then
-            python scripts/build_feed.py "$RUNNER_TEMP/mindbox.xml" --sample-images --report "$RUNNER_TEMP/audit.json"
-            echo "::notice::Set AUTORUS_SITE_EVIDENCE_URL to publish verified offers. This run only audited Mindbox."
-            exit 0
-          fi
-          curl --fail --silent --show-error --proto '=https' --max-time 180 "$SITE_EVIDENCE_URL" -o "$RUNNER_TEMP/site-evidence.json"
-          python scripts/build_feed.py "$RUNNER_TEMP/mindbox.xml" --evidence "$RUNNER_TEMP/site-evidence.json" --output "$RUNNER_TEMP/feed.xml" --report "$RUNNER_TEMP/audit.json"
+        run: python scripts/build_feed.py "$RUNNER_TEMP/mindbox.xml" --output "$RUNNER_TEMP/feed.xml" --report "$RUNNER_TEMP/audit.json"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: feed-audit
           path: ${{ runner.temp }}/audit.json
           if-no-files-found: ignore
-      - name: Publish verified XML
-        if: success() && env.SITE_EVIDENCE_URL != ''
+      - name: Publish XML
         run: |
           set -eu
           git config user.name 'github-actions[bot]'
@@ -54,6 +47,6 @@ jobs:
           cp "$RUNNER_TEMP/feed.xml" feed.xml
           git add -f feed.xml
           if ! git diff --cached --quiet; then
-            git commit -m 'Publish verified Autorus YML'
+            git commit -m 'Publish Autorus YML'
             git push origin HEAD:refs/heads/feed-data
           fi

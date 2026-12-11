@@ -5,7 +5,7 @@ import ids from '../src/selected-ids.json' with { type: 'json' };
 
 const base = 'https://autorusdinam.rta.workers.dev';
 const xml = expires => `<?xml version='1.0' encoding='UTF-8'?>
-<!-- verified-feed expires=${expires} -->
+<!-- autorus-feed expires=${expires} -->
 <yml_catalog><shop><name>АвтоРусь</name></shop></yml_catalog>`;
 const fresh = () => xml(new Date(Date.now() + 60_000).toISOString());
 
