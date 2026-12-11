@@ -87,6 +87,30 @@ def check_image(url):
         return None, "image_unavailable"
 
 
+def original_picture(url):
+    parsed = urlsplit(url)
+    if parsed.hostname == "image-optimizer.autorus.ru":
+        match = re.fullmatch(
+            r"/photos/pvj/([0-9a-f]{2}/[0-9a-f]{2}/[0-9a-f]{2}/[0-9a-f-]{36}\.(?:jpe?g|png|webp|gif))",
+            parsed.path, re.I,
+        )
+        if match:
+            return f"https://photos.autorus.ru/upload/{match[1]}"
+    return url
+
+
+def verified_picture(url):
+    if not site_url(url, picture=True):
+        return url, None, "image_host"
+    original = original_picture(url)
+    if original != url:
+        digest, reason = check_image(original)
+        if not reason:
+            return original, digest, None
+    digest, reason = check_image(url)
+    return url, digest, reason
+
+
 def parse_source(path, selected):
     counts = {category: Counter() for category in sorted(CATEGORIES)}
     candidates = {}
@@ -179,10 +203,13 @@ def audit_samples(candidates, preselected, report):
         samples.update(matches[:3])
     with ThreadPoolExecutor(max_workers=4) as executor:
         checks = executor.map(check_image, [item["pictures"][0] for item in samples.values()])
+        originals = executor.map(verified_picture, [item["pictures"][0] for item in samples.values()])
         report["image_samples"] = [
             {"id": offer_id, "category": item["category"], "url": item["pictures"][0],
-             "result": reason or "dimensions_and_format_pass"}
-            for (offer_id, item), (_, reason) in zip(samples.items(), checks)
+             "result": reason or "dimensions_and_format_pass", "original_url": original,
+             "original_result": original_reason or "dimensions_and_format_pass"}
+            for (offer_id, item), (_, reason), (original, _, original_reason)
+            in zip(samples.items(), checks, originals)
         ]
 
 
@@ -207,6 +234,8 @@ def verified_fields(item, record, now, placeholders):
     name = record.get("name")
     code = record.get("vendor_code")
     photo = record.get("picture")
+    if not photo and not item["no_image"] and item["pictures"]:
+        photo = item["pictures"][0]
     if not all(isinstance(value, str) and value.strip() for value in (name, code, photo)):
         return None, "missing_product_fields"
     name = clean_name(name)
@@ -240,7 +269,7 @@ def build_xml(candidates, placeholders, names, report, evidence, output, now):
     photos = list(dict.fromkeys(fields[2] for _, _, fields in accepted))
     placeholder_hashes = set()
     with ThreadPoolExecutor(max_workers=4) as executor:
-        pictures = dict(zip(photos, executor.map(check_image, photos)))
+        pictures = dict(zip(photos, executor.map(verified_picture, photos)))
         for digest, reason in executor.map(check_image, placeholders):
             if not reason:
                 placeholder_hashes.add(digest)
@@ -258,8 +287,8 @@ def build_xml(candidates, placeholders, names, report, evidence, output, now):
     category_pictures = {}
     for offer_id, item, (name, code, picture, checked) in sorted(accepted):
         stat = counts[item["category"]]
-        digest, reason = pictures[picture]
-        if reason or digest in placeholder_hashes:
+        picture, digest, reason = pictures[picture]
+        if reason or picture in placeholders or digest in placeholder_hashes:
             stat[reason or "placeholder_picture_hash"] += 1
             continue
         category = item["category"]
