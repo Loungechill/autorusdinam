@@ -1,5 +1,4 @@
-// Fixed selection: 30 tyres, 122 motor oils, 539 batteries.
-export default [
+[
   "00-01012788",
   "00-00594596",
   "00-00724196",
@@ -691,4 +690,4 @@ export default [
   "00-04400825",
   "00-04402563",
   "00-04400831"
-];
+]

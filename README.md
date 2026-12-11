@@ -13,13 +13,15 @@ Worker читает исходный XML потоком и добавляет `<
 
 Wrangler-конфигурация уже содержит `global_fetch_strictly_public`, нужный для загрузки фида с другого Worker в том же аккаунте. Скрипт использует `redirect: manual` и не требует `fetch_redirect_error`.
 
-Адрес после публикации: https://autorusdinam.rta.workers.dev/feed.xml
+Адрес после публикации: https://autorusdinam.rta.workers.dev/feed.xml. Адрес `/xml` также обслуживает фид.
 
-Исходник: `src/worker.js`. Список ID: `src/selected-ids.js`. Настройки: `wrangler.jsonc`.
+Для ручной публикации вставьте весь `src/worker.js` в редактор Worker **autorusdinam** и включите compatibility flag `global_fetch_strictly_public`. Тот же скрипт используется при публикации через GitHub.
+
+Список ID находится в `src/selected-ids.json`. Worker читает его из ветки `main` через raw.githubusercontent.com. Для обновления списка при ручной публикации достаточно изменить JSON на GitHub. Изменения могут появиться с задержкой из-за кэша GitHub. При недоступном или некорректном списке Worker возвращает HTTP 502, чтобы Директ не получил XML без меток. Настройки деплоя хранятся в `wrangler.jsonc`.
 
 ## Правила отбора
 
-Фиксированный список по снимку исходного фида от 10 декабря 2026 года:
+Исходный список по снимку фида от 10 декабря 2026 года:
 
 - категория 105: 30 автомобильных шин;
 - категория 389: 122 моторных масла;
