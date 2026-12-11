@@ -6,6 +6,7 @@ from collections import Counter
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 import json
+from itertools import zip_longest
 from pathlib import Path
 import re
 from urllib.parse import urlsplit
@@ -22,7 +23,8 @@ MAX_IMAGE_BYTES = 10_000_000
 IMAGE_PREFIX_BYTES = 65_536
 IMAGE_CONNECTIONS = 20
 IMAGE_FORMATS = {"JPEG", "PNG", "WEBP", "GIF"}
-MASKED_SUFFIX = re.compile(r"(?:^|\s)[\w./-]*\*+[\w*./-]*\s*$")
+MASKED_CODE = re.compile(r"(?<![\w.-])[\w.-]*\*{2,}[\w*.-]*(?![\w.-])")
+MASKED_SHORT_SUFFIX = re.compile(r"(?<=\s)\d\*\d$")
 BATTERY_OTHER = re.compile(
     r"мотоцик|мотоаккум|\bмото\b|скутер|квадроцикл|снегоход|грузов|тягач|спецтех|"
     r"трактор|лодоч|промышлен|\bибп\b", re.I
@@ -39,7 +41,9 @@ def rubles(value):
 
 
 def clean_name(value):
-    return MASKED_SUFFIX.sub("", value.strip()).rstrip(" ,;–—").strip()
+    value = MASKED_SHORT_SUFFIX.sub("", MASKED_CODE.sub("", value.strip()).rstrip())
+    value = re.sub(r"(?:\s*/){2,}", " /", value)
+    return " ".join(value.split()).rstrip(" ,;–—/")
 
 
 def site_url(value, *, picture=False):
@@ -234,7 +238,7 @@ def build_xml(candidates, placeholders, names, report, output, now):
         name = clean_name(item["name"])
         if offer_id == ANOMALY:
             stat["excluded_known_price_volume_anomaly"] += 1
-        elif not name or "*" in name:
+        elif not name or "**" in name:
             stat["unresolved_masked_name"] += 1
         elif not site_url(item["url"]):
             stat["invalid_product_url"] += 1
@@ -243,14 +247,16 @@ def build_xml(candidates, placeholders, names, report, output, now):
         else:
             accepted.append((offer_id, item, name))
 
-    photos = list(dict.fromkeys(url for _, item, _ in accepted for url in item["pictures"]))
+    photos_by_category = {category: {} for category in sorted(CATEGORIES)}
+    for _, item, _ in accepted:
+        photos_by_category[item["category"]].update(dict.fromkeys(item["pictures"]))
+    photos = list(dict.fromkeys(
+        url for group in zip_longest(*photos_by_category.values()) for url in group if url
+    ))
     pictures = asyncio.run(check_pictures(photos, placeholders))
     transient = sum(reason == "image_service_error" for _, reason in pictures.values())
     report["image_urls_checked"] = len(pictures)
     report["image_service_errors"] = transient
-    if pictures and transient / len(pictures) > 0.05:
-        report["error"] = "Too many temporary image service errors"
-        return False
 
     catalog = etree.Element("yml_catalog", date=report["source_date"])
     shop = etree.SubElement(catalog, "shop")
@@ -291,7 +297,8 @@ def build_xml(candidates, placeholders, names, report, output, now):
         stat["published"] += 1
 
     report["published"] = len(offers)
-    if not len(offers):
+    if any(not counts[category]["published"] for category in CATEGORIES):
+        report["error"] = "At least one category has no offers with an acceptable image"
         return False
     if category_pictures:
         collections = etree.SubElement(shop, "collections")
