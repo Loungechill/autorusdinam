@@ -3,9 +3,5 @@
   "name": "autorusdinam",
   "main": "src/worker.js",
   "compatibility_date": "2026-12-11",
-  "compatibility_flags": ["global_fetch_strictly_public"],
-  "workers_dev": true,
-  "vars": {
-    "SOURCE_FEED_URL": "https://autorusfeed.rta.workers.dev/autorus-direct.xml"
-  }
+  "workers_dev": true
 }

@@ -3,3 +3,6 @@ node_modules/
 .dev.vars
 .env
 coverage/
+__pycache__/
+audit.json
+feed.xml
