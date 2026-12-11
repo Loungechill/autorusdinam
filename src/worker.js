@@ -56,7 +56,7 @@ export function labelStream(body) {
 export default {
   async fetch(request, env) {
     const incoming = new URL(request.url);
-    if (incoming.pathname !== '/xml') return new Response('Not found', { status: 404 });
+    if (incoming.pathname !== '/feed.xml') return new Response('Not found', { status: 404 });
     if (request.method !== 'GET' && request.method !== 'HEAD') {
       return new Response('Method not allowed', { status: 405, headers: { Allow: 'GET, HEAD' } });
     }

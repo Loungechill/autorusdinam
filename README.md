@@ -13,7 +13,7 @@ Worker читает исходный XML потоком и добавляет `<
 
 Wrangler-конфигурация уже содержит `global_fetch_strictly_public`, нужный для загрузки фида с другого Worker в том же аккаунте. Скрипт использует `redirect: manual` и не требует `fetch_redirect_error`.
 
-Адрес после публикации: https://autorusdinam.rta.workers.dev/xml
+Адрес после публикации: https://autorusdinam.rta.workers.dev/feed.xml
 
 Исходник: `src/worker.js`. Список ID: `src/selected-ids.js`. Настройки: `wrangler.jsonc`.
 

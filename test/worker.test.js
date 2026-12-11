@@ -45,19 +45,19 @@ test('truncated source is rejected', async () => {
 
 test('route and same-origin protection', async () => {
   assert.equal((await worker.fetch(new Request('https://example.com/'), {})).status, 404);
-  assert.equal((await worker.fetch(new Request('https://example.com/xml'), { SOURCE_FEED_URL: 'https://example.com/source.xml' })).status, 500);
+  assert.equal((await worker.fetch(new Request('https://example.com/feed.xml'), { SOURCE_FEED_URL: 'https://example.com/source.xml' })).status, 500);
 });
 
 test('source errors are propagated as 502 and successful response streams XML', async () => {
   const original = globalThis.fetch;
   try {
     globalThis.fetch = async () => new Response('fail', {status: 503});
-    assert.equal((await worker.fetch(new Request('https://example.com/xml'), {})).status, 502);
+    assert.equal((await worker.fetch(new Request('https://example.com/feed.xml'), {})).status, 502);
     globalThis.fetch = async (_url, options) => {
       assert.equal(options.redirect, 'manual');
       return new Response(xml(offer(ids[0])));
     };
-    const response = await worker.fetch(new Request('https://example.com/xml'), {});
+    const response = await worker.fetch(new Request('https://example.com/feed.xml'), {});
     assert.equal(response.status, 200);
     assert.match(await response.text(), /<custom_label_0>checked<\/custom_label_0>/);
   } finally { globalThis.fetch = original; }
