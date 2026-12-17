@@ -8293,38 +8293,6 @@
         <param name="akbTipKrepleniya">без выступов</param>
         <collectionId>117</collectionId>
       </offer>
-      <offer id="00-00473361" available="true">
-        <name>Аккумулятор SEBANG JIS 50 А/ч обратный R+ 238x129x227 B24 EN 480 А</name>
-        <url>https://www.autorus.ru/product/00-00473361</url>
-        <price>8666</price>
-        <currencyId>RUB</currencyId>
-        <categoryId>117</categoryId>
-        <picture>https://photos.autorus.ru/upload/94/c9/ee/94c9eebb-f8f5-47de-b457-ffb859d2a53e.jpeg</picture>
-        <vendor>SEBANG</vendor>
-        <vendorCode>SMF 65B24LS</vendorCode>
-        <param name="akbModelAkkumulyatora">SMF 65B24LS</param>
-        <param name="akbSeriya">JIS</param>
-        <param name="akbKlemmy">Конус евро/стандарт (1)</param>
-        <param name="akbPolyarnost">Обратная (-/+)</param>
-        <param name="akbNominalnoyeNapryazheniye">12V</param>
-        <param name="akbPuskovoytok">480.0</param>
-        <param name="akbShirina">129.0</param>
-        <param name="akbStartstop">Нет</param>
-        <param name="akbVysota">227.0</param>
-        <param name="akbDlina">238.0</param>
-        <param name="akbYemkost">50.0</param>
-        <param name="tekhnologiyaAkb">B24</param>
-        <param name="akbTipAkb">Азия (JIS)</param>
-        <param name="akbNaznacheniye">легковые</param>
-        <param name="akbSposobKrepleniya">верхняя планка</param>
-        <param name="akbTipBatarei">Ca/Ca</param>
-        <param name="akbSukhozaryazhennaya">Нет</param>
-        <param name="akbObsluzhivayemaya">Нет</param>
-        <param name="akbIndikator">Да</param>
-        <param name="akbGarantiyaMes">24.0</param>
-        <param name="akbTipKrepleniya">без выступов</param>
-        <collectionId>117</collectionId>
-      </offer>
       <offer id="00-00473564" available="true">
         <name>Аккумулятор SEBANG JIS 65 А/ч обратный R+ 232x175x225 D23 EN 580 А</name>
         <url>https://www.autorus.ru/product/00-00473564</url>
@@ -17858,72 +17826,6 @@
         <param name="akbTipKrepleniya">без выступов</param>
         <param name="reviewsRating">5.0</param>
         <param name="reviewsCount">1.0</param>
-        <collectionId>117</collectionId>
-      </offer>
-      <offer id="00-00819547" available="true">
-        <name>Аккумулятор SEBANG JIS 70 А/ч обратный R+ 232x175x225 D23 EN 610 А</name>
-        <url>https://www.autorus.ru/product/00-00819547</url>
-        <price>10754</price>
-        <currencyId>RUB</currencyId>
-        <categoryId>117</categoryId>
-        <picture>https://photos.autorus.ru/upload/3b/46/2e/3b462e00-8ef6-47aa-82e2-29402ffd1151.jpeg</picture>
-        <vendor>SEBANG</vendor>
-        <vendorCode>SMF 85D23KL</vendorCode>
-        <param name="akbModelAkkumulyatora">SMF 85D23KL</param>
-        <param name="akbSeriya">JIS</param>
-        <param name="akbKlemmy">Конус азия (3)</param>
-        <param name="akbPolyarnost">Обратная (-/+)</param>
-        <param name="akbNominalnoyeNapryazheniye">12V</param>
-        <param name="akbPuskovoytok">610.0</param>
-        <param name="akbShirina">175.0</param>
-        <param name="akbStartstop">Нет</param>
-        <param name="akbVysota">225.0</param>
-        <param name="akbDlina">232.0</param>
-        <param name="akbYemkost">70.0</param>
-        <param name="tekhnologiyaAkb">D23</param>
-        <param name="akbTipAkb">Азия (JIS)</param>
-        <param name="akbNaznacheniye">легковые</param>
-        <param name="akbSposobKrepleniya">B01 нижнее крепление</param>
-        <param name="akbTipBatarei">Ca/Ca</param>
-        <param name="akbSukhozaryazhennaya">Нет</param>
-        <param name="akbObsluzhivayemaya">Нет</param>
-        <param name="akbIndikator">Да</param>
-        <param name="akbGarantiyaMes">24.0</param>
-        <param name="akbTipKrepleniya">выступы с двух сторон</param>
-        <param name="reviewsRating">5.0</param>
-        <param name="reviewsCount">1.0</param>
-        <collectionId>117</collectionId>
-      </offer>
-      <offer id="00-00819568" available="true">
-        <name>Аккумулятор SEBANG JIS 85 А/ч обратный R+ 260x175x225 D26 EN 700 А</name>
-        <url>https://www.autorus.ru/product/00-00819568</url>
-        <price>12841</price>
-        <currencyId>RUB</currencyId>
-        <categoryId>117</categoryId>
-        <picture>https://photos.autorus.ru/upload/dd/97/c5/dd97c569-4e90-4378-a234-d221fe78f4de.jpeg</picture>
-        <vendor>SEBANG</vendor>
-        <vendorCode>SMF 95D26KL</vendorCode>
-        <param name="akbModelAkkumulyatora">SMF 95D26KL</param>
-        <param name="akbSeriya">JIS</param>
-        <param name="akbKlemmy">Конус азия (3)</param>
-        <param name="akbPolyarnost">Обратная (-/+)</param>
-        <param name="akbNominalnoyeNapryazheniye">12V</param>
-        <param name="akbPuskovoytok">700.0</param>
-        <param name="akbShirina">175.0</param>
-        <param name="akbStartstop">Нет</param>
-        <param name="akbVysota">225.0</param>
-        <param name="akbDlina">260.0</param>
-        <param name="akbYemkost">85.0</param>
-        <param name="tekhnologiyaAkb">D26</param>
-        <param name="akbTipAkb">Азия (JIS)</param>
-        <param name="akbNaznacheniye">легковые</param>
-        <param name="akbSposobKrepleniya">B01 нижнее крепление</param>
-        <param name="akbTipBatarei">Ca/Ca</param>
-        <param name="akbSukhozaryazhennaya">Нет</param>
-        <param name="akbObsluzhivayemaya">Нет</param>
-        <param name="akbIndikator">Да</param>
-        <param name="akbGarantiyaMes">24.0</param>
-        <param name="akbTipKrepleniya">выступы с двух сторон</param>
         <collectionId>117</collectionId>
       </offer>
       <offer id="00-00819586" available="true">
@@ -228420,39 +228322,6 @@
         <param name="akbYemkost">100.0</param>
         <param name="vysotaMm">190.0</param>
         <param name="tekhnologiyaAkb">L5</param>
-        <param name="akbTipAkb">Европа (DIN)</param>
-        <param name="akbNaznacheniye">легковые</param>
-        <param name="akbSposobKrepleniya">B13</param>
-        <param name="akbTipBatarei">Ca/Ca</param>
-        <param name="akbSukhozaryazhennaya">Нет</param>
-        <param name="akbObsluzhivayemaya">Да</param>
-        <param name="akbIndikator">Нет</param>
-        <param name="akbGarantiyaMes">24.0</param>
-        <param name="akbTipKrepleniya">выступы с 4 сторон</param>
-        <collectionId>117</collectionId>
-      </offer>
-      <offer id="00-04402563" available="true">
-        <name>Аккумулятор BOLK Standart 75 А/ч прямой L+ 278x175x190 L3 EN 650 А</name>
-        <url>https://www.autorus.ru/product/00-04402563</url>
-        <price>8775</price>
-        <currencyId>RUB</currencyId>
-        <categoryId>117</categoryId>
-        <picture>https://photos.autorus.ru/upload/3d/35/b6/3d35b6e0-ca12-44d4-b5c9-3420e18974ce.jpeg</picture>
-        <vendor>BOLK</vendor>
-        <vendorCode>B 75-3-L-p</vendorCode>
-        <param name="akbModelAkkumulyatora">6СТ-75 VLЗ</param>
-        <param name="akbSeriya">Standart</param>
-        <param name="akbKlemmy">Конус евро/стандарт (1)</param>
-        <param name="akbPolyarnost">Прямая (+/-)</param>
-        <param name="akbNominalnoyeNapryazheniye">12V</param>
-        <param name="akbPuskovoytok">650.0</param>
-        <param name="akbShirina">175.0</param>
-        <param name="akbStartstop">Нет</param>
-        <param name="akbVysota">190.0</param>
-        <param name="akbDlina">278.0</param>
-        <param name="akbYemkost">75.0</param>
-        <param name="vysotaMm">190.0</param>
-        <param name="tekhnologiyaAkb">L3</param>
         <param name="akbTipAkb">Европа (DIN)</param>
         <param name="akbNaznacheniye">легковые</param>
         <param name="akbSposobKrepleniya">B13</param>
